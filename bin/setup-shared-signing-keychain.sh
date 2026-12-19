@@ -42,7 +42,7 @@ export SIGNING_KEYCHAIN_PASSWORD
 
 if [[ ! -f "$KEYCHAIN_PATH" ]]; then
   apple_release_log "Creating shared signing keychain: $KEYCHAIN_PATH"
-  apple_release_security create-keychain -p "$SIGNING_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+  apple_release_security_stdin create-keychain -p "$SIGNING_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 fi
 
 apple_release_unlock_keychain
@@ -56,7 +56,7 @@ apple_release_security import "${MATERIAL_DIR}/developer-id-application.key" -k 
 apple_release_security import "${MATERIAL_DIR}/developer-id-application.cer" -k "$KEYCHAIN_PATH" >/dev/null
 
 apple_release_security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
-apple_release_security set-key-partition-list -S apple-tool:,apple: -s -k "$SIGNING_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+apple_release_security_stdin set-key-partition-list -S apple-tool:,apple: -s -k "$SIGNING_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
 apple_release_configure_keychain_search_list "$KEYCHAIN_PATH" >/dev/null
 
 apple_release_require_identity "${APPLE_DISTRIBUTION_FINGERPRINT:?Configure APPLE_DISTRIBUTION_FINGERPRINT}"
