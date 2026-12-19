@@ -98,7 +98,7 @@ class ProfileTempFileTests(unittest.TestCase):
         first_idx = mobile_section.index("a-first.provisionprofile")
         second_idx = mobile_section.index("b-second.mobileprovision")
         self.assertLess(first_idx, second_idx)
-        self.assertIn("<unknown> | <no-uuid> | <no-app-id> |", mobile_section)
+        self.assertIn("<unknown> | TEST-UUID | <no-app-id> |", mobile_section)
 
         inspect_res = subprocess.run(
             ["bash", str(ROOT / "bin/inspect-local-state.sh")],
@@ -111,7 +111,7 @@ class ProfileTempFileTests(unittest.TestCase):
         self.assertTrue(FIXED_TMP_PLIST.is_symlink())
         self.assertEqual(list(self.tmpdir.iterdir()), [])
         self.assertIn("=== profiles: MobileDevice ===", inspect_res.stdout)
-        self.assertIn("<unknown> | <no-uuid> | <no-app-id>", inspect_res.stdout)
+        self.assertIn("<unknown> | TEST-UUID | <no-app-id>", inspect_res.stdout)
 
         cms_calls = [
             line for line in self.log_file.read_text().splitlines()

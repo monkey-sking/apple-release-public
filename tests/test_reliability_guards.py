@@ -39,9 +39,14 @@ class ReliabilityGuardTests(unittest.TestCase):
 
     def test_store_signing_keychain_password_avoids_deadlock_and_unset_user(self):
         log_file = self.root / "security.log"
+        stdin_log = self.root / "security.stdin"
         write_executable(
             self.stub_bin / "security",
-            f"#!/bin/bash\nprintf '%s\\n' \"$*\" >> {log_file}\n",
+            "#!/bin/bash\n"
+            f"printf '%s\\n' \"$*\" >> {log_file}\n"
+            "if [[ \"${1:-}\" == \"-i\" ]]; then\n"
+            f"  while IFS= read -r line; do printf '%s\\n' \"$line\" >> {stdin_log}; done\n"
+            "fi\n",
         )
 
         # Create a shared.env pointing SIGNING_KEYCHAIN to a custom keychain.
@@ -71,9 +76,11 @@ class ReliabilityGuardTests(unittest.TestCase):
         expected_login_keychain = str(self.home / "Library/Keychains/login.keychain-db")
         expected_user = self.current_user()
         logged = log_file.read_text()
-        self.assertIn(f"add-generic-password -U -s CUSTOM_ITEM -a {expected_user}", logged)
+        commands_logged = logged + "\n" + stdin_log.read_text()
+        self.assertIn(f"-U -s CUSTOM_ITEM -a {expected_user}", commands_logged)
         self.assertIn(expected_login_keychain, logged)
-        self.assertNotIn(str(custom_keychain), logged)
+        self.assertNotIn(str(custom_keychain), commands_logged)
+        self.assertNotIn(env["SIGNING_KEYCHAIN_PASSWORD"], logged)
 
         # Explicit SIGNING_KEYCHAIN_PASSWORD_KEYCHAIN override is honored.
         override_keychain = self.root / "password-store.keychain-db"
@@ -125,6 +132,14 @@ class ReliabilityGuardTests(unittest.TestCase):
         write_executable(
             self.stub_bin / "security",
             "#!/bin/bash\n"
+            "if [[ \"${1:-}\" == '-i' ]]; then\n"
+            "  IFS= read -r line\n"
+            "  if [[ \"$line\" == *'unlock-keychain'* ]]; then\n"
+            "    echo 'security: SecKeychainUnlock: The user name or passphrase you entered is not correct.' >&2\n"
+            "    exit 36\n"
+            "  fi\n"
+            "  exit 0\n"
+            "fi\n"
             "if [[ \"$1\" == 'unlock-keychain' ]]; then\n"
             "  echo 'security: SecKeychainUnlock: The user name or passphrase you entered is not correct.' >&2\n"
             "  exit 36\n"
@@ -395,7 +410,9 @@ class ReliabilityGuardTests(unittest.TestCase):
                 result = git("commit", "-qm", "Should block", check=False)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("private staged path", result.stderr)
-                git("update-index", "--force-remove", rel)
+                for index_path in git("ls-files").stdout.splitlines():
+                    if index_path.lower() == rel.lower():
+                        git("update-index", "--force-remove", index_path)
 
         # PKCS#8 encrypted private key header must be blocked.
         encrypted_header = "-----BEGIN " + "ENCRYPTED PRIVATE KEY-----\nMIIFDjBABgkqhkiG9w0BBQ0wMzAb\n"
