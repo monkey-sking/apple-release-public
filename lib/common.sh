@@ -86,28 +86,51 @@ apple_release_resolve_keychain_password() {
   fi
 }
 
-apple_release_load_project_env() {
-  local default_project="${1:-}"
+apple_release_validate_project_name() {
+  local project_name="${1:-}"
+  [[ "$project_name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]
+}
+
+apple_release_load_shared_env() {
   local home_dir="${APPLE_RELEASE_HOME:-$HOME/apple-release}"
-  local project_name="${APPLE_RELEASE_PROJECT:-$default_project}"
   local shared_env_path="${APPLE_RELEASE_SHARED_ENV:-${home_dir}/config/shared.env}"
-  local env_path="${APPLE_RELEASE_PROJECT_ENV:-${home_dir}/config/projects/${project_name}.env}"
 
   if [[ -f "$shared_env_path" ]]; then
     # shellcheck disable=SC1090
     source "$shared_env_path"
     apple_release_log "Loaded shared env: $shared_env_path"
   fi
+}
+
+apple_release_load_project_env() {
+  local default_project="${1:-}"
+
+  apple_release_load_shared_env
+
+  local home_dir="${APPLE_RELEASE_HOME:-$HOME/apple-release}"
+  local project_name="${default_project:-${APPLE_RELEASE_PROJECT:-}}"
 
   if [[ -z "$project_name" ]]; then
     return 0
   fi
 
-  if [[ -f "$env_path" ]]; then
-    # shellcheck disable=SC1090
-    source "$env_path"
-    apple_release_log "Loaded project env: $env_path"
+  if ! apple_release_validate_project_name "$project_name"; then
+    echo "[apple-release] Invalid project name: ${project_name}" >&2
+    return 1
   fi
+
+  local projects_dir="${APPLE_RELEASE_PROJECTS_DIR:-${home_dir}/config/projects}"
+  local env_path="${APPLE_RELEASE_PROJECT_ENV:-${projects_dir}/${project_name}.env}"
+
+  if [[ ! -f "$env_path" ]]; then
+    echo "[apple-release] Project env not found for '${project_name}': ${env_path}" >&2
+    return 1
+  fi
+
+  export APPLE_RELEASE_PROJECT="$project_name"
+  # shellcheck disable=SC1090
+  source "$env_path"
+  apple_release_log "Loaded project env: $env_path"
 }
 
 apple_release_configure_keychain_search_list() {
