@@ -27,9 +27,14 @@ done
 echo
 
 echo "=== local downloadable cert/profile materials ==="
-find "${APPLE_RELEASE_DOWNLOADS_DIR:-$HOME/Downloads}" -maxdepth 2 \
-  \( -name '*.cer' -o -name '*.mobileprovision' -o -name '*.provisionprofile' -o -name '*.p8' -o -name '*.csr' \) \
-  2>/dev/null | sort
+DOWNLOADS_DIR="${APPLE_RELEASE_DOWNLOADS_DIR:-$HOME/Downloads}"
+if [[ -d "$DOWNLOADS_DIR" ]]; then
+  find "$DOWNLOADS_DIR" -maxdepth 2 \
+    \( -name '*.cer' -o -name '*.mobileprovision' -o -name '*.provisionprofile' -o -name '*.p8' -o -name '*.csr' \) \
+    2>/dev/null | sort
+else
+  echo "(downloads directory not found: $DOWNLOADS_DIR)"
+fi
 echo
 
 echo "=== active login keychain generic-password release items ==="
