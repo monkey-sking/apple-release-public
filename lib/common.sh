@@ -122,17 +122,23 @@ apple_release_install_profile_if_present() {
   local legacy_dir="${HOME}/Library/MobileDevice/Provisioning Profiles"
   local xcode_dir="${HOME}/Library/Developer/Xcode/UserData/Provisioning Profiles"
   local uuid=""
-  local temp_plist=""
 
   if [[ ! -f "$source_path" ]]; then
     return 0
   fi
 
   mkdir -p "$legacy_dir" "$xcode_dir"
-  temp_plist="$(mktemp /tmp/apple_release_profile.XXXXXX.plist)"
-  security cms -D -i "$source_path" -o "$temp_plist" >/dev/null 2>&1
-  uuid="$(/usr/libexec/PlistBuddy -c 'Print UUID' "$temp_plist")"
-  rm -f "$temp_plist"
+  uuid="$(
+    tmp_base="${TMPDIR:-/tmp}"
+    tmp_base="${tmp_base%/}"
+    temp_dir="$(mktemp -d "${tmp_base}/apple_release_profile.XXXXXX")"
+    trap 'rm -rf "$temp_dir"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    temp_plist="${temp_dir}/profile.plist"
+    security cms -D -i "$source_path" -o "$temp_plist" >/dev/null 2>&1
+    /usr/libexec/PlistBuddy -c 'Print UUID' "$temp_plist"
+  )"
 
   cp "$source_path" "$legacy_dir/$uuid.mobileprovision"
   cp "$source_path" "$xcode_dir/$uuid.mobileprovision"
