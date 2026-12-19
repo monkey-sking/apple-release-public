@@ -10,6 +10,45 @@ apple_release_security() {
   security "$@"
 }
 
+apple_release_security_quote_arg() {
+  local arg="$1"
+  if [[ "$arg" == *$'\n'* || "$arg" == *$'\r'* ]]; then
+    apple_release_log "Refusing argument containing newline for security -i" >&2
+    return 1
+  fi
+
+  if [[ -n "$arg" && "$arg" =~ ^[A-Za-z0-9._:/,@+-]+$ ]]; then
+    printf '%s' "$arg"
+    return 0
+  fi
+
+  arg="${arg//\\/\\\\}"
+  arg="${arg//\"/\\\"}"
+  printf '"%s"' "$arg"
+}
+
+apple_release_security_stdin() {
+  if [[ $# -eq 0 ]]; then
+    apple_release_log "apple_release_security_stdin requires a security subcommand" >&2
+    return 1
+  fi
+
+  local line=""
+  local quoted=""
+  local arg=""
+  for arg in "$@"; do
+    quoted="$(apple_release_security_quote_arg "$arg")" || return 1
+    if [[ -n "$line" ]]; then
+      line+=" "
+    fi
+    line+="$quoted"
+  done
+
+  local rc=0
+  printf '%s\n' "$line" | apple_release_security -i || rc=$?
+  return "$rc"
+}
+
 apple_release_notarytool() {
   xcrun notarytool "$@"
 }
@@ -88,9 +127,9 @@ apple_release_unlock_keychain() {
 
   if [[ -n "$keychain_path" && -n "$keychain_password" ]]; then
     apple_release_log "Unlocking signing keychain and setting partition list..."
-    apple_release_security unlock-keychain -p "$keychain_password" "$keychain_path" >/dev/null 2>&1 || true
+    apple_release_security_stdin unlock-keychain -p "$keychain_password" "$keychain_path" >/dev/null 2>&1 || true
     apple_release_security set-keychain-settings -lut 21600 "$keychain_path" >/dev/null 2>&1 || true
-    apple_release_security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path" >/dev/null 2>&1 || true
+    apple_release_security_stdin set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path" >/dev/null 2>&1 || true
     apple_release_configure_keychain_search_list "$keychain_path" >/dev/null 2>&1 || true
     return 0
   elif [[ -n "$keychain_path" ]]; then
