@@ -22,7 +22,7 @@ apple_release_clean_output() {
 apple_release_require_stable_cache_path() {
     local path="${1:?cache path required}"
     case "$path" in
-        *' '*|*/*/tmp/*|/tmp/*|/private/tmp/*)
+        */*/tmp/*|/tmp/*|/private/tmp/*)
             return 0
             ;;
     esac

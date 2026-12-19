@@ -11,20 +11,21 @@ SECRET = re.compile(
     rb"\bAQ\.[A-Za-z0-9_-]{40,}|"
     rb"gh[pousr]_[A-Za-z0-9]{25,}|github_pat_[A-Za-z0-9_]{25,}|"
     rb"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|"
-    rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)"
+    rb"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----)"
 )
 PLACEHOLDER = re.compile(rb"(?i)(your[_-]|example|placeholder|dummy|test[_-]|replace|x{6,}|mock)")
 
 
 def private_path(path):
-    name = path.rsplit("/", 1)[-1].lower()
+    lower_path = path.lower()
+    name = lower_path.rsplit("/", 1)[-1]
     real_project_env = (
-        path.startswith("config/projects/") and name.endswith(".env")
+        lower_path.startswith("config/projects/") and name.endswith(".env")
         and name != "_template.env" and not name.endswith(".example.env")
     )
     return (
-        path in PRIVATE_FILES or path.startswith(PRIVATE_DIRS)
-        or real_project_env or path.startswith(".venv")
+        lower_path in PRIVATE_FILES or lower_path.startswith(PRIVATE_DIRS)
+        or real_project_env or lower_path.startswith(".venv")
         or (("cookie" in name) and ".example." not in name
             and (name.endswith((".json", ".txt", ".bak"))))
         or name == ".env" or name.startswith(".env.")

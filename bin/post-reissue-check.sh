@@ -34,7 +34,7 @@ echo "=== signing keychain password source ==="
 if [[ -n "${SIGNING_KEYCHAIN_PASSWORD_FILE:-}" && -r "${SIGNING_KEYCHAIN_PASSWORD_FILE}" ]]; then
   echo "password file present: ${SIGNING_KEYCHAIN_PASSWORD_FILE}"
 else
-  apple_release_security find-generic-password -s "${SIGNING_KEYCHAIN_PASSWORD_ITEM:-SIGNING_KEYCHAIN_PASSWORD}" -a "${SIGNING_KEYCHAIN_PASSWORD_ACCOUNT:-$USER}" 2>&1 || true
+  apple_release_security find-generic-password -s "${SIGNING_KEYCHAIN_PASSWORD_ITEM:-SIGNING_KEYCHAIN_PASSWORD}" -a "${SIGNING_KEYCHAIN_PASSWORD_ACCOUNT:-${USER:-$(id -un)}}" 2>&1 || true
 fi
 echo
 

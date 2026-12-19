@@ -150,7 +150,10 @@ apple_release_unlock_keychain() {
 
   if [[ -n "$keychain_path" && -n "$keychain_password" ]]; then
     apple_release_log "Unlocking signing keychain and setting partition list..."
-    apple_release_security_stdin unlock-keychain -p "$keychain_password" "$keychain_path" >/dev/null 2>&1 || true
+    if ! apple_release_security_stdin unlock-keychain -p "$keychain_password" "$keychain_path" >/dev/null; then
+      apple_release_log "Failed to unlock signing keychain: $keychain_path" >&2
+      return 1
+    fi
     apple_release_security set-keychain-settings -lut 21600 "$keychain_path" >/dev/null 2>&1 || true
     apple_release_security_stdin set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path" >/dev/null 2>&1 || true
     apple_release_configure_keychain_search_list "$keychain_path" >/dev/null 2>&1 || true
@@ -172,7 +175,7 @@ apple_release_require_identity() {
     identity_output="$(apple_release_security find-identity -v -p codesigning 2>/dev/null || true)"
   fi
 
-  if ! grep -q "$match_text" <<<"$identity_output"; then
+  if ! grep -Fq -- "$match_text" <<<"$identity_output"; then
     apple_release_log "Missing identity match: $match_text"
     echo "$identity_output"
     return 1
@@ -183,28 +186,29 @@ apple_release_install_profile_if_present() {
   local source_path="${1:?profile path required}"
   local legacy_dir="${HOME}/Library/MobileDevice/Provisioning Profiles"
   local xcode_dir="${HOME}/Library/Developer/Xcode/UserData/Provisioning Profiles"
-  local uuid=""
 
   if [[ ! -f "$source_path" ]]; then
     return 0
   fi
 
   mkdir -p "$legacy_dir" "$xcode_dir"
-  uuid="$(
+  (
+    set -euo pipefail
     tmp_base="${TMPDIR:-/tmp}"
     tmp_base="${tmp_base%/}"
     temp_dir="$(mktemp -d "${tmp_base}/apple_release_profile.XXXXXX")"
     trap 'rm -rf "$temp_dir"' EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    temp_plist="${temp_dir}/profile.plist"
-    security cms -D -i "$source_path" -o "$temp_plist" >/dev/null 2>&1
-    /usr/libexec/PlistBuddy -c 'Print UUID' "$temp_plist"
-  )"
+    trap 'rm -rf "$temp_dir"; exit 130' INT
+    trap 'rm -rf "$temp_dir"; exit 143' TERM
 
-  cp "$source_path" "$legacy_dir/$uuid.mobileprovision"
-  cp "$source_path" "$xcode_dir/$uuid.mobileprovision"
-  apple_release_log "Installed provisioning profile UUID: $uuid"
+    temp_plist="${temp_dir}/profile.plist"
+    apple_release_security cms -D -i "$source_path" -o "$temp_plist" >/dev/null 2>&1
+    uuid="$("${APPLE_RELEASE_PLISTBUDDY:-/usr/libexec/PlistBuddy}" -c 'Print UUID' "$temp_plist")"
+
+    cp "$source_path" "$legacy_dir/$uuid.mobileprovision"
+    cp "$source_path" "$xcode_dir/$uuid.mobileprovision"
+    apple_release_log "Installed provisioning profile UUID: $uuid"
+  )
 }
 
 apple_release_snapshot_dir() {
