@@ -29,16 +29,25 @@ show_profile_summary() {
     return 0
   fi
 
-  local profile
-  for profile in "$profile_dir"/*.mobileprovision; do
-    [[ -e "$profile" ]] || continue
-    security cms -D -i "$profile" > /tmp/apple_release_profile.plist 2>/dev/null || continue
-    local name uuid app_identifier
-    name="$(/usr/libexec/PlistBuddy -c 'Print Name' /tmp/apple_release_profile.plist 2>/dev/null || true)"
-    uuid="$(/usr/libexec/PlistBuddy -c 'Print UUID' /tmp/apple_release_profile.plist 2>/dev/null || true)"
-    app_identifier="$(/usr/libexec/PlistBuddy -c 'Print Entitlements:application-identifier' /tmp/apple_release_profile.plist 2>/dev/null || true)"
-    echo "${name:-<unknown>} | ${uuid:-<no-uuid>} | ${app_identifier:-<no-app-id>}"
-  done
+  (
+    tmp_base="${TMPDIR:-/tmp}"
+    tmp_base="${tmp_base%/}"
+    temp_dir="$(mktemp -d "${tmp_base}/apple_release_profile.XXXXXX")"
+    trap 'rm -rf "$temp_dir"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    temp_plist="${temp_dir}/profile.plist"
+
+    for profile in "$profile_dir"/*.mobileprovision; do
+      [[ -e "$profile" ]] || continue
+      rm -f "$temp_plist"
+      security cms -D -i "$profile" -o "$temp_plist" >/dev/null 2>&1 || continue
+      name="$(/usr/libexec/PlistBuddy -c 'Print Name' "$temp_plist" 2>/dev/null || true)"
+      uuid="$(/usr/libexec/PlistBuddy -c 'Print UUID' "$temp_plist" 2>/dev/null || true)"
+      app_identifier="$(/usr/libexec/PlistBuddy -c 'Print Entitlements:application-identifier' "$temp_plist" 2>/dev/null || true)"
+      echo "${name:-<unknown>} | ${uuid:-<no-uuid>} | ${app_identifier:-<no-app-id>}"
+    done
+  )
   echo
 }
 
